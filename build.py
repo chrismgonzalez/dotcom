@@ -12,11 +12,13 @@ from datetime import datetime
 from pathlib import Path
 
 import markdown as md_lib
+from markdown.extensions.codehilite import CodeHiliteExtension
 
 ROOT = Path(__file__).parent
 POSTS_DIR = ROOT / "posts"
 ABOUT_DIR = ROOT / "about"
 CV_DIR = ROOT / "cv"
+TALKS_DIR = ROOT / "talks"
 DIST_DIR = ROOT / "dist"
 STYLES_SRC = ROOT / "src" / "styles" / "main.css"
 STATIC_SRC = ROOT / "static"
@@ -46,7 +48,16 @@ def parse_frontmatter(text: str) -> tuple[dict, str]:
 
 # ── Markdown -> HTML ──────────────────────────────────────────────────────────
 
-_md = md_lib.Markdown(extensions=["fenced_code", "tables", "nl2br"])
+_md = md_lib.Markdown(extensions=[
+    "fenced_code",
+    "tables",
+    "nl2br",
+    CodeHiliteExtension(
+        guess_lang=False,
+        css_class="highlight",
+        pygments_style="monokai"
+    )
+])
 
 def to_html(text: str) -> str:
     _md.reset()
@@ -93,6 +104,7 @@ def _shell(title: str, canonical: str, body: str, active_nav: str = "") -> str:
       <a class="site-title" href="{BASE_URL}/">{SITE_TITLE}</a>
       <nav>
         {nav_link("/", "Writing", "index")}
+        {nav_link("/talks/", "Talks", "talks")}
         {nav_link("/about.html", "About", "about")}
         {nav_link("/cv.html", "CV", "cv") if CV_PUBLISHED else ""}
       </nav>
@@ -166,6 +178,38 @@ def render_cv(html_body: str) -> str:
       {html_body}
     </div>"""
     return _shell("CV", "/cv.html", body, active_nav="cv")
+
+
+def render_talks_index(talks: list[dict]) -> str:
+    items = ""
+    for t in talks:
+        desc = t.get("description", "")
+        items += f"""
+    <li class="post-list-item">
+      <h2 class="post-list-title"><a href="{BASE_URL}/talks/{t["slug"]}/index.html">{t["title"]}</a></h2>
+      {"<p class='post-excerpt'>" + desc + "</p>" if desc else ""}
+    </li>"""
+
+    body = f"""
+    <h1 class="page-title">Talks</h1>
+    <ul class="post-list">{items}
+    </ul>"""
+    return _shell("Talks", "/talks/", body, active_nav="talks")
+
+
+def render_talk(meta: dict, html_body: str, slug: str, talk_slug: str) -> str:
+    title = meta.get("title", slug)
+    body = f"""
+    <a class="back-link" href="{BASE_URL}/talks/">← All talks</a>
+    <article>
+      <header class="post-header">
+        <h1>{title}</h1>
+      </header>
+      <div class="prose">
+        {html_body}
+      </div>
+    </article>"""
+    return _shell(title, f"/talks/{talk_slug}/{slug}.html", body)
 
 
 # ── Excerpt extraction ────────────────────────────────────────────────────────
@@ -254,6 +298,54 @@ def build():
             print("  page: /cv.html")
         else:
             print("  skip: /cv.html (draft)")
+
+    # Build talks
+    talks = []
+    if TALKS_DIR.exists():
+        talks_out = DIST_DIR / "talks"
+        talks_out.mkdir()
+
+        for talk_dir in sorted(TALKS_DIR.iterdir()):
+            if not talk_dir.is_dir():
+                continue
+            
+            talk_slug = talk_dir.name
+            talk_dist = talks_out / talk_slug
+            talk_dist.mkdir()
+
+            # Find index.md for talk metadata
+            index_md = talk_dir / "index.md"
+            talk_meta = {}
+            if index_md.exists():
+                text = index_md.read_text(encoding="utf-8")
+                talk_meta, _ = parse_frontmatter(text)
+
+            # Process all markdown files in the talk directory
+            for md_file in sorted(talk_dir.glob("*.md")):
+                text = md_file.read_text(encoding="utf-8")
+                meta, body = parse_frontmatter(text)
+
+                if meta.get("draft", "false").lower() == "true":
+                    continue
+
+                slug = md_file.stem
+                html_body = to_html(body)
+
+                (talk_dist / f"{slug}.html").write_text(
+                    render_talk(meta, html_body, slug, talk_slug), encoding="utf-8"
+                )
+                print(f"  talk: /talks/{talk_slug}/{slug}.html")
+
+            # Add to talks list for index
+            talks.append({
+                "slug": talk_slug,
+                "title": talk_meta.get("title", talk_slug.replace("-", " ").title()),
+                "description": talk_meta.get("description", ""),
+            })
+
+        # Build talks index
+        (talks_out / "index.html").write_text(render_talks_index(talks), encoding="utf-8")
+        print("  page: /talks/")
 
     # Build index
     (DIST_DIR / "index.html").write_text(render_index(posts), encoding="utf-8")

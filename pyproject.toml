@@ -3,6 +3,4 @@ name = "dotcom"
 version = "0.1.0"
 description = "Add your description here"
 requires-python = ">=3.12"
-dependencies = [
-    "markdown>=3.10.2",
-]
+dependencies = ["markdown>=3.10.2", "pygments>=2.18.0"]
