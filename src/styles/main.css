@@ -170,6 +170,17 @@ footer a:hover { color: var(--mauve); }
   gap: 0;
 }
 
+.year-heading {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--mauve);
+  margin: 2rem 0 0.75rem;
+}
+
+.year-heading:first-child { margin-top: 0; }
+
 .post-list-item {
   border-top: 1px solid var(--surface0);
   padding: 1.5rem 0;

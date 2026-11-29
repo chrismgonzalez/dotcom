@@ -29,9 +29,14 @@ Create `posts/<slug>.md` with frontmatter:
 ---
 title: My Post
 date: 2026-01-01
+description: Optional. Overrides the auto-generated excerpt and meta description.
 draft: false
 ---
 ```
+
+`title` and `date` are required (the build fails without them). Without `description`,
+the excerpt is the first 30 words of the first paragraph. Posts are also published
+as an RSS feed at `/feed.xml`.
 
 ## Stack
 
