@@ -1,0 +1,19 @@
+%%{init: {"theme": "base", "themeVariables": {
+  "background": "#1e1e2e",
+  "primaryColor": "#313244",
+  "primaryTextColor": "#cdd6f4",
+  "primaryBorderColor": "#89b4fa",
+  "lineColor": "#a6adc8",
+  "secondaryColor": "#45475a",
+  "tertiaryColor": "#181825",
+  "edgeLabelBackground": "#1e1e2e",
+  "fontFamily": "JetBrains Mono, monospace"
+}}}%%
+flowchart LR
+    A["Agents and<br/>MCP clients"] -->|"Inbound auth<br/>JWT or IAM SigV4"| G["AgentCore<br/>Gateway"]
+    G --> L["Lambda functions"]
+    G --> O["OpenAPI / Smithy APIs"]
+    G --> M["Remote MCP servers"]
+    G --> H["HTTP / agent targets"]
+    G --> P["Model providers"]
+    C["Outbound auth<br/>credential provider<br/>or execution role"] -.-> G

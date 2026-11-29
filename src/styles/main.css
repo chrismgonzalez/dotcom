@@ -297,6 +297,8 @@ footer a:hover { color: var(--mauve); }
 
 .prose li { margin-bottom: 0.4rem; }
 
+.prose img { max-width: 100%; height: auto; border-radius: 6px; margin: 0.5rem 0 1.25rem; }
+
 .prose ul li::marker { color: var(--mauve); }
 .prose ol li::marker { color: var(--mauve); }
 
