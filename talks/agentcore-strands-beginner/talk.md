@@ -2,30 +2,35 @@
 title: "Zero to Agent: A Beginner's Guide to AWS AgentCore and Strands SDK"
 ---
 
-## Build Your First Agent with Amazon Bedrock AgentCore and Strands SDK
+## Build and Deploy Your First Agent with Strands and Amazon Bedrock AgentCore
 
 **Target Audience:** Developers with basic Python experience who are curious about AI agents
-**Prerequisites:** AWS account, Python 3.9+ installed, basic command-line familiarity
-**Time to Complete:** 45-60 minutes
+**Prerequisites:** AWS account, Python 3.11+, Node.js 20+, basic command-line familiarity
+**Demo code:** [github.com/chrismgonzalez/zero-to-agent-demo](https://github.com/chrismgonzalez/zero-to-agent-demo)
 
-> **Note:** In this talk, we'll be using [uv](https://docs.astral.sh/uv/) as our Python package manager. All commands will be run with `uv run` for simplified dependency management. If you don't have `uv` installed, you can install it with `curl -LsSf https://astral.sh/uv/install.sh | sh` or use your preferred Python package manager instead.
+> **Note:** The demo uses [uv](https://docs.astral.sh/uv/) as the Python package manager and the `agentcore` CLI (installed from npm) for running and deploying the agent.
 
-## What You'll Build
+## What We Built
 
-You'll build:
+A weather agent that:
 
-- A working AI agent that understands natural language
-- A custom tool that lets your agent take real actions
-- A production deployment running on AWS
-- Automatic scaling, session management, and monitoring
+- Answers questions in natural language ("What's the weather in Chattanooga?")
+- Calls the [National Weather Service API](https://api.weather.gov) for live forecasts
+- Runs on Amazon Nova Pro through Amazon Bedrock
+- Runs locally, then deploys to AWS with one command
+- Has a Streamlit chat UI that talks to the deployed agent
 
-You don't need ML expertise or complex infrastructure knowledge.
+The talk had three steps:
+
+1. A plain Strands agent
+2. The same agent wrapped for AgentCore
+3. Deploy it and chat with it
+
+You don't need ML expertise or infrastructure knowledge.
 
 ## Why AI Agents Matter
 
 Chatbots answer questions. Agents take actions.
-
-### Chatbot vs Agent
 
 | Chatbot                   | Agent                                |
 | ------------------------- | ------------------------------------ |
@@ -34,9 +39,7 @@ Chatbots answer questions. Agents take actions.
 | Limited to conversation   | Can take actions                     |
 | Often stateless           | May use sessions, memory, or context |
 
-Agents become useful when they interact with the real world through tools: looking up data, calling APIs, updating systems, performing tasks on your behalf.
-
-## Understanding the Core Concepts
+A model alone can't tell you tomorrow's forecast in Chattanooga. It has no access to current data. Give it a tool that calls a weather API and it can look the answer up.
 
 ### What Is an AI Agent?
 
@@ -47,798 +50,323 @@ An AI agent is an application that:
 3. Uses tools when needed
 4. Returns a useful result
 
-### Core Components of an Agent
+### Core Components
 
-- **Model** - The AI foundation model (like Claude or GPT)
-- **Instructions** - Guidance on how the agent should behave
-- **Tools** - Functions the agent can call to take actions
-- **Context** - Information about the current conversation or task
-- **Runtime** - The environment where the agent executes
-- **Observability** - Logs and metrics to understand what happened
+- **Model**: the foundation model doing the reasoning (Amazon Nova Pro here)
+- **System prompt**: guidance on how the agent behaves
+- **Tools**: functions the agent can call (here, an HTTP request tool)
+- **Runtime**: where the agent code runs
+- **Observability**: logs and traces that show what the agent did
 
-You don't need to understand every advanced agent architecture. Start simple.
+## The Two Pieces
 
-## The Role of Strands SDK
+**Strands Agents SDK** is an open-source Python framework for building agents. You define the model, the prompt and the tools. Strands runs the loop: send the prompt to the model, execute any tool the model asks for, feed the result back, and repeat until the model has an answer.
 
-**Strands SDK** is AWS's developer-friendly framework for building agents in Python.
+**Amazon Bedrock AgentCore** is the managed platform for running agents in production. A local agent is fine for a demo. Production needs hosting, authentication, session isolation, scaling and monitoring, and AgentCore Runtime provides those so you don't build them yourself.
 
-### What Strands Helps You Do
+Strands helps you build the agent. AgentCore helps you run it.
 
-- Define an agent with clean Python code
-- Connect it to foundation models via Amazon Bedrock
-- Add custom tools with a simple decorator
-- Run and test locally
-- Prepare for deployment
-
-### Why Use an SDK?
-
-Without a framework, you'd manually manage:
-
-- Prompt structure and formatting
-- Tool definitions and schemas
-- Tool calling protocols
-- Model response parsing
-- Conversation state management
-- Error handling and retries
-
-Strands handles the plumbing. You focus on what the agent does.
-
-## The Role of Amazon Bedrock AgentCore
-
-A local agent demo is great for learning, but production is different.
-
-### What Production Agents Need
-
-- Secure hosting with proper authentication
-- Automatic scaling for varying load
-- Session management across conversations
-- Monitoring and observability
-- Easy deployment and updates
-- Integration with AWS services
-
-### What AgentCore Provides
-
-AgentCore is the managed production layer for agents. It handles operational concerns so you can focus on agent logic.
-
-The flow: You write Python code. AgentCore hosts and operates it. Users call your deployed agent.
-
-Strands helps you build the agent. AgentCore helps you run it in production.
-
-### How AgentCore Works
-
-AgentCore Runtime provides a managed execution environment for your agents:
-
-- Container-based hosting: Your agent code runs in isolated containers (via Docker/ECR)
-- Automatic scaling based on demand
-- Built-in session isolation and state management
-- Integrated CloudWatch logging and X-Ray tracing
-- IAM-based authentication and authorization
-
-AgentCore differs from traditional serverless:
-
-- Long-running sessions (up to 8 hours)
-- Stateful interactions across invocations
-- Built-in tools (Code Interpreter, Browser)
-- Native memory integration for conversation persistence
-
-## Setup: Before We Start Coding
-
-### Install Dependencies
+## Setup
 
 ```bash
-# Install Strands SDK and AgentCore CLI
-uv pip install strands-agents strands-agents-tools bedrock-agentcore-starter-toolkit
+git clone https://github.com/chrismgonzalez/zero-to-agent-demo
+cd zero-to-agent-demo
 
-# Configure AWS credentials (if not already done)
-aws configure
+uv venv --python 3.11
+source .venv/bin/activate
+uv pip install -e .
+
+npm install -g @aws/agentcore
+
+# Verify your toolchain
+agentcore --version
+aws sts get-caller-identity
 ```
 
-### What We're Building
+Your AWS credentials need access to Amazon Bedrock. The demo defaults to the `us.amazon.nova-pro-v1:0` model in `us-east-2`. Override either with the `BEDROCK_MODEL_ID` and `BEDROCK_REGION` environment variables.
 
-A **customer support order status agent** that can:
+## Part 1: A Plain Strands Agent
 
-- Understand natural language requests
-- Decide when it needs order information
-- Call a custom Python tool to look up data
-  - Return helpful responses to users
-
-Example interaction:
-
-- User: "Can you check the status of order 12345?"
-
-- Agent: Recognizes it needs data → Calls tool → Returns "Your order has shipped! Expected delivery: June 5, 2026..."
-
-## Part 1: Create Your First Agent (The Chatbot Phase)
-
-Start with the simplest possible agent. Create a file called `agent.py`:
+Start with Strands by itself, before AgentCore is involved. This is `main-strands.py`:
 
 ```python
+import os
 from strands import Agent
+from strands.models import BedrockModel
+from strands_tools import http_request
 
-# Create your first agent
-# Note: Defaults to Claude Sonnet 4 via Amazon Bedrock
-agent = Agent(
-    instructions="You are a helpful customer support assistant that answers questions clearly and concisely."
-)
+BEDROCK_MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "us.amazon.nova-pro-v1:0")
+BEDROCK_REGION = os.environ.get("BEDROCK_REGION", "us-east-2")
 
-# Test it locally
-print("=== Testing Basic Agent ===")
-response = agent("Hello! Can you help me with my order?")
-print(response)
-```
+WEATHER_SYSTEM_PROMPT = """You are a weather assistant with HTTP capabilities. You can:
 
-### Run It
+1. Make HTTP requests to the National Weather Service API
+2. Process and display weather forecast data
+3. Provide weather information for locations in the United States
 
-```bash
-uv run agent.py
-```
+When retrieving weather information:
+1. First get the coordinates or grid information using https://api.weather.gov/points/{latitude},{longitude} or https://api.weather.gov/points/{zipcode}
+2. Then use the returned forecast URL to get the actual forecast
 
-You created an agent that can:
+When displaying responses:
+- Format weather data in a human-readable way
+- Highlight important information like temperature, precipitation, and alerts
+- Handle errors appropriately
+- Convert technical terms to user-friendly language
 
-- Understand natural language
-- Generate helpful responses
-- Maintain a conversation tone
-
-This is still mostly a chatbot. It responds intelligently, but it can't look up real order data, call APIs, or take actions.
-
-Tools change this.
-
-## Part 2: Add a Custom Tool (The Agent Phase)
-
-Now we'll transform our chatbot into a true agent by giving it the ability to take action.
-
-Update your `agent.py`:
-
-```python
-from strands import Agent, tool
-
-@tool
-def get_order_status(order_id: str) -> str:
-    """Look up the current status of a customer order.
-
-    Args:
-        order_id: The order ID to look up (e.g., "12345")
-
-    Returns:
-        Current status information for the order
-    """
-    # In a real app, you'd query a database or call an API
-    # For demo purposes, we'll use mock data
-    orders = {
-        "12345": "Your order has shipped! Expected delivery: June 5, 2026. Tracking: 1Z999AA10123456784",
-        "67890": "Your order is being prepared for shipment. Expected to ship by June 3, 2026.",
-        "54321": "Your order was delivered on June 1, 2026.",
-        "11111": "Your order is processing. We'll send an update within 24 hours.",
-    }
-
-    return orders.get(order_id, f"Order {order_id} not found. Please verify the order ID is correct.")
-
-
-# Create an agent with the tool
-order_agent = Agent(
-    instructions="""You are a helpful customer support assistant.
-    When a customer asks about their order status, use the get_order_status tool.
-    If they don't provide an order ID, politely ask for it.
-    Never make up order information - always use the tool to look it up.
-    Keep your responses friendly and helpful.""",
-    tools=[get_order_status]
-)
-
-# Test the agent with the tool
-print("\n=== Testing Agent with Tool ===")
-response = order_agent("Can you check the status of order 12345?")
-print(response)
-
-print("\n" + "="*60)
-response = order_agent("What about order 67890?")
-print(response)
-```
-
-### Run It
-
-```bash
-uv run agent.py
-```
-
-Your agent crossed from chatbot into true agent territory. Watch what happened under the hood:
-
-1. User asked a question: "Can you check the status of order 12345?"
-2. Agent analyzed the request: "I need to look up order data"
-3. Agent called the tool: `get_order_status("12345")`
-4. Tool returned data: "Your order has shipped!..."
-5. Agent composed response: Turned raw data into a friendly message
-
-The agent decided to use a tool, executed it, and incorporated the results.
-
-### Understanding the @tool Decorator
-
-The `@tool` decorator:
-
-- Converts your Python function into a tool the agent can use
-- Generates a schema from your docstring
-- Makes the function discoverable by the agent
-- Handles the calling protocol
-
-You write a normal Python function with a clear docstring. Strands handles the rest.
-
-## Part 3: Improving Agent Instructions
-
-Instructions are crucial. They shape how your agent behaves and uses its tools.
-
-### Good Instructions Include
-
-- Clear role definition: "You are a customer support assistant"
-- Tool usage guidance: "When users ask about orders, use the get_order_status tool"
-- Safety guardrails: "Never make up order information"
-- Tone and style: "Keep responses friendly and helpful"
-- Edge case handling: "If they don't provide an order ID, ask for it"
-
-### Try This Experiment
-
-Test what happens without clear instructions:
-
-```python
-# Vague instructions
-bad_agent = Agent(
-    instructions="You help with orders.",
-    tools=[get_order_status]
-)
-
-response = bad_agent("What's the status of my order?")
-print(response)
-```
-
-The agent might not ask for the order ID, might make up information, or might not use the tool at all.
-
-Clear instructions are as important as the tools themselves.
-
-## Part 4: Testing Your Agent Locally
-
-Before deploying, make your agent interactive for local testing.
-
-Add this to the bottom of `agent.py`:
-
-```python
-if __name__ == "__main__":
-    print("\n" + "="*60)
-    print(" LIVE DEMO - Customer Support Agent")
-    print("="*60)
-    print("\nThis agent can look up order statuses!")
-    print("\nTry asking:")
-    print("  - 'Can you check the status of order 12345?'")
-    print("  - 'What about order 67890?'")
-    print("  - 'Where is my order 54321?'")
-    print("\nType 'quit' to exit\n")
-
-    while True:
-        user_input = input("You: ")
-        if user_input.lower() in ['quit', 'exit', 'q']:
-            print("\nThanks for trying the demo! ")
-            break
-
-        response = order_agent(user_input)
-        print(f"Agent: {response}\n")
-```
-
-Now run it and have a conversation:
-
-```bash
-uv run agent.py
-```
-
-Try these test cases:
-
-- Ask about an order without providing the ID
-- Ask about a non-existent order
-- Ask follow-up questions
-- Try to trick it into making up data
-
-You'll discover edge cases and refine your instructions.
-
-## Part 5: Deploying to Production with AgentCore
-
-Your agent works locally. Deploy it to AWS.
-
-### Step 1: Prepare Your Agent Code
-
-Create a file called `agent.py` with your agent code (we'll use the order status agent from earlier).
-
-### Step 2: Configure Your Agent for AgentCore
-
-Update your `agent.py` to use the AgentCore wrapper:
-
-```python
-from strands import Agent, tool
-from bedrock_agentcore.runtime import BedrockAgentCoreApp
-
-@tool
-def get_order_status(order_id: str) -> str:
-    """Look up the current status of a customer order."""
-    orders = {
-        "12345": "Your order has shipped! Expected delivery: June 5, 2026.",
-        "67890": "Your order is being prepared for shipment.",
-        "54321": "Your order was delivered on June 1, 2026.",
-    }
-    return orders.get(order_id, f"Order {order_id} not found.")
+Always explain the weather conditions clearly and provide context for the forecast.
+"""
 
 agent = Agent(
-    instructions="""You are a customer support assistant.
-    Use the get_order_status tool when users ask about their orders.""",
-    tools=[get_order_status]
+    system_prompt=WEATHER_SYSTEM_PROMPT,
+    tools=[http_request],
+    model=BedrockModel(
+        model_id=BEDROCK_MODEL_ID,
+        region_name=BEDROCK_REGION,
+    ),
 )
 
-# AgentCore application wrapper
+agent("What is the weather in Chattanooga?")
+```
+
+Run it:
+
+```bash
+uv run main-strands.py
+```
+
+### What's Happening
+
+The agent has no weather data of its own. It has a model, a prompt and one tool.
+
+1. The model reads the question and the system prompt
+2. It decides it needs a forecast and calls `http_request` against `api.weather.gov/points/...`
+3. The API returns grid information, including a forecast URL
+4. The model makes a second `http_request` call to that forecast URL
+5. It turns the raw JSON into a readable answer
+
+The agent chose which URLs to call and in what order. Nothing in the code spells out those steps. The system prompt describes the two-step lookup, and the model works out the rest.
+
+### The System Prompt Is Part of the Design
+
+The prompt does real work here. It:
+
+- Defines the role (weather assistant)
+- Tells the agent which API to use and how to use it (points endpoint first, then the forecast URL)
+- Sets the output style (human-readable, plain language)
+- Tells it to handle errors
+
+`main.py` adds one more constraint: "Only use api.weather.gov to find your weather forecast data." A rule like that keeps the agent from wandering to other sources.
+
+> **Gotcha:** The Strands `Agent` parameter is `system_prompt`, not `instructions`. Using `instructions=` raises `Agent.__init__() got an unexpected keyword argument 'instructions'`.
+
+## Part 2: Make It an AgentCore Agent
+
+To run on AgentCore, wrap the same agent in an entrypoint. This is `main.py`. The agent definition is unchanged, and these lines are new:
+
+```python
+from bedrock_agentcore import BedrockAgentCoreApp
+
+# ... same agent definition as before ...
+
 app = BedrockAgentCoreApp()
 
-@app.entrypoint
-def agent_invocation(payload, context):
-    """Entry point for AgentCore invocations."""
-    user_message = payload.get("prompt", "No prompt provided")
-    result = agent(user_message)
-    return {"response": str(result.message)}
-
-# Run the application
-app.run()
-```
-
-### Step 3: Configure and Deploy to AWS
-
-First, configure your agent deployment:
-
-```bash
-uv run agentcore configure -e agent.py
-```
-
-This will prompt you for:
-
-- Execution role (press Enter to auto-create)
-- ECR repository (press Enter to auto-create)
-- Memory configuration (you can skip for now by typing 's')
-
-Deploy with AgentCore:
-
-```bash
-uv run agentcore deploy
-```
-
-AgentCore built:
-
-- A Docker container with your agent code
-- Pushed the container to Amazon ECR
-- Created an AgentCore Runtime with your agent
-- Set up IAM roles and permissions
-- Configured CloudWatch logging and X-Ray tracing
-- Created a live endpoint for invocations
-
-Output shows:
-
-```
-Container deployed to Bedrock AgentCore
-Agent ARN: arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/agent-xyz
-Endpoint: DEFAULT
-GenAI Observability Dashboard: https://console.aws.amazon.com/cloudwatch/...
-```
-
-### Step 4: Test Your Deployed Agent
-
-Use the AgentCore CLI:
-
-```bash
-uv run agentcore invoke "Can you check order 12345?"
-```
-
-Use curl (requires AWS SigV4 authentication, easier to use the agentcore CLI):
-
-```bash
-# Note: Requires AWS SigV4 authentication
-# Easier to use the agentcore CLI for testing
-uv run agentcore invoke '{"prompt": "What is the status of order 67890?"}'
-```
-
-Use the AWS Console:
-
-Navigate to the monitoring dashboard link from the deploy output to see:
-
-- Request logs
-- Latency metrics
-- Error rates
-- Tool invocations
-
-## You Built a Production Agent
-
-You built and deployed a production AI agent in less than an hour.
-
-You have:
-
-- An agent that understands natural language
-- A custom tool that takes real actions
-- Production infrastructure that scales automatically
-- Session management handled for you
-- Monitoring and logging built-in
-- A live API endpoint anyone can call
-
-Time invested: ~15 minutes of coding
-Infrastructure created: Everything needed for production
-
-## Common Beginner Mistakes (And How to Avoid Them)
-
-### Mistake 1: Trying to Build a Huge Agent First
-
-Don't: "Build me an agent that handles all customer support"
-Do: "Build me an agent that checks order status"
-
-Start with one task and one tool. Prove it works. Then expand.
-
-### Mistake 2: Giving Vague Instructions
-
-Don't: "You are a helpful assistant"
-Do: "You are a customer support assistant. When users ask about orders, use the get_order_status tool. Never make up information."
-
-Be explicit about when and how tools should be used.
-
-### Mistake 3: Letting the Agent Invent Data
-
-Don't let the agent respond to "What's my order status?" without calling the tool.
-Do force it to either call the tool or say it needs the order ID.
-
-Add guardrails in your instructions: "Never make up order information."
-
-### Mistake 4: Ignoring Observability
-
-Don't deploy and forget.
-Do check CloudWatch logs, monitor latency, track tool usage.
-
-AgentCore gives you monitoring for free. Use it.
-
-### Mistake 5: Treating the Model as the Whole Application
-
-The foundation model is one component. Tools, runtime, security, instructions, and user experience all matter.
-
-## Next Steps: Making It More Sophisticated
-
-Now that you have a working agent, here are ways to expand it:
-
-### Add More Tools
-
-```python
-@tool
-def cancel_order(order_id: str) -> str:
-    """Cancel a customer order."""
-    # Implementation here
-    pass
-
-@tool
-def modify_shipping_address(order_id: str, new_address: str) -> str:
-    """Update the shipping address for an order."""
-    # Implementation here
-    pass
-```
-
-### Connect to Real Databases
-
-Replace the mock data with actual database queries:
-
-```python
-import boto3
-
-@tool
-def get_order_status(order_id: str) -> str:
-    """Look up real order data from DynamoDB."""
-    dynamodb = boto3.resource('dynamodb')
-    table = dynamodb.Table('orders')
-    response = table.get_item(Key={'order_id': order_id})
-    # Process response...
-    return response['Item']['status']
-```
-
-### Add Authentication
-
-Configure authentication during the `agentcore configure` step:
-
-```bash
-# Configure with JWT authentication
-uv run agentcore configure -e agent.py \
-  --authorizer-config '{"customJWTAuthorizer": {"discoveryUrl": "https://..."}}'
-```
-
-Or use AWS IAM authentication (default), which is automatically configured. See the [Identity quickstart](https://github.com/aws/bedrock-agentcore-starter-toolkit/blob/main/documentation/docs/user-guide/identity/quickstart.md) for detailed authentication setup.
-
-```json
-{
-  "runtime": {
-    "authentication": {
-      "type": "AWS_IAM"
-    }
-  }
-}
-```
-
-### Integrate with External APIs
-
-```python
-import requests
-
-@tool
-def get_shipping_estimate(origin: str, destination: str) -> str:
-    """Get real-time shipping estimates."""
-    response = requests.post(
-        "https://shipping-api.example.com/estimate",
-        json={"origin": origin, "destination": destination}
-    )
-    return response.json()['estimate']
-```
-
-### Add Memory and Context
-
-Use AgentCore Memory for conversation persistence:
-
-```python
-from bedrock_agentcore.memory.integrations.strands.config import AgentCoreMemoryConfig
-from bedrock_agentcore.memory.integrations.strands.session_manager import AgentCoreMemorySessionManager
-
-# Configure memory
-memory_config = AgentCoreMemoryConfig(
-    memory_id=os.getenv("BEDROCK_AGENTCORE_MEMORY_ID"),
-    session_id=context.session_id,
-    actor_id="user-123"
-)
-session_manager = AgentCoreMemorySessionManager(memory_config, region="us-east-1")
-
-agent = Agent(
-    instructions="...",
-    tools=[get_order_status],
-    session_manager=session_manager  # Enable memory integration
-)
-```
-
-Configure memory during deployment by answering "yes" when prompted by `agentcore configure`.
-
-## How to Think About Your First Real Agent
-
-A good first agent task is:
-
-- Easy to explain
-- Narrow in scope
-- Connected to one or two tools
-- Useful even if simple
-- Safe to test with limited permissions
-
-### Good First Agent Ideas
-
-- **Order status assistant** (what we built)
-- **Internal documentation helper** - Searches company docs
-- **Ticket triage assistant** - Categorizes support tickets
-- **Meeting summary assistant** - Summarizes meeting notes
-- **Cloud resource lookup** - Checks AWS resource status
-- **FAQ assistant** - Answers common questions with escalation
-
-### Not-So-Good First Agent Ideas
-
-- "Build me a digital employee" - Too broad
-- "Handle all customer interactions" - Too complex
-- "Autonomous decision-making system" - Too risky
-
-**Start narrow. Prove value. Then expand.**
-
-## Understanding Costs
-
-### Development Costs
-
-- Strands SDK: Free
-- Local testing: Free
-- AgentCore CLI: Free
-
-### Production Costs (Pay-as-you-go)
-
-- Amazon Bedrock: Per-token pricing for Claude/other models
-- AgentCore Runtime: Per-session compute time
-- Amazon ECR: Container storage (minimal cost)
-- CloudWatch: Logs and monitoring
-
-AWS Free Tier covers initial experimentation. Production costs scale with usage.
-
-Cost optimization tips:
-
-- Use efficient prompts to reduce token usage
-- Implement caching where appropriate
-- Monitor usage in CloudWatch
-- Set billing alarms
-
-## Troubleshooting Common Issues
-
-### "Agent isn't calling my tool"
-
-Check:
-
-- Is your docstring clear and descriptive?
-- Are your instructions telling the agent when to use the tool?
-- Are you testing with a request that needs the tool?
-
-### "Deployment failed"
-
-Check:
-
-- Are your AWS credentials configured?
-- Do you have IAM permissions?
-- Is your AWS region supported by Bedrock?
-
-### "Agent is too slow"
-
-Check:
-
-- Are you using an appropriate model size?
-- Is your tool making slow external API calls?
-- Check CloudWatch metrics for bottlenecks
-
-### "Agent gives wrong answers"
-
-Check:
-
-- Are your instructions clear and specific?
-- Is your tool returning correct data?
-- Are you handling edge cases in your tool?
-
-## Resources
-
-### Documentation
-
-- [AWS Bedrock AgentCore Documentation](https://docs.aws.amazon.com/bedrock/)
-- [Strands SDK Documentation](https://strandsagents.com/)
-- [Amazon Bedrock Pricing](https://aws.amazon.com/bedrock/pricing/)
-
-### Example Code
-
-- Complete code from this tutorial: [GitHub Repository]
-- More example agents: [AWS Samples Repository]
-
-### Community
-
-- AWS re:Post for AgentCore questions
-- Strands SDK GitHub Issues
-- AWS Developer Forums
-
-## Key Takeaways
-
-Review what we learned:
-
-1. Agents ≠ Chatbots. Agents take actions through tools
-2. Strands SDK makes it beginner-friendly with clean Python API and minimal boilerplate
-3. AgentCore removes infrastructure complexity with one command to deploy
-4. Instructions matter as much as tools. Guide your agent's behavior
-5. Start small, then expand. One task, one tool, prove it works
-6. You can build this today. No ML PhD required
-
-## What's Next?
-
-The fastest way to learn agents: build one useful agent, give it one useful tool, deploy it, and improve it.
-
-Your homework:
-
-1. Modify the order status agent to add a second tool
-2. Connect it to a real data source instead of mock data
-3. Deploy it and share the endpoint with a colleague
-4. Monitor usage for a week and iterate
-
-You're equipped to build production AI agents. Go build something useful.
-
-## Complete Code Reference
-
-Complete code for local testing:
-
-```python
-"""
-Customer Support Order Status Assistant - Local Testing
-"""
-
-from strands import Agent, tool
-
-@tool
-def get_order_status(order_id: str) -> str:
-    """Look up the current status of a customer order.
-
-    Args:
-        order_id: The order ID to look up (e.g., "12345")
-
-    Returns:
-        Current status information for the order
-    """
-    # In production, query your database or API here
-    orders = {
-        "12345": "Your order has shipped! Expected delivery: June 5, 2026. Tracking: 1Z999AA10123456784",
-        "67890": "Your order is being prepared for shipment. Expected to ship by June 3, 2026.",
-        "54321": "Your order was delivered on June 1, 2026.",
-        "11111": "Your order is processing. We'll send an update within 24 hours.",
-    }
-
-    return orders.get(order_id, f"Order {order_id} not found. Please verify the order ID is correct.")
-
-
-# Create the agent
-order_agent = Agent(
-    instructions="""You are a helpful customer support assistant.
-    When a customer asks about their order status, use the get_order_status tool.
-    If they don't provide an order ID, politely ask for it.
-    Never make up order information - always use the tool to look it up.
-    Keep your responses friendly and helpful.""",
-    tools=[get_order_status]
-)
-
-
-# Local testing mode
-if __name__ == "__main__":
-    print("\n" + "="*60)
-    print(" Customer Support Agent - Interactive Demo")
-    print("="*60)
-    print("\nThis agent can look up order statuses!")
-    print("\nTry asking:")
-    print("  - 'Can you check the status of order 12345?'")
-    print("  - 'What about order 67890?'")
-    print("  - 'Where is my order 54321?'")
-    print("\nType 'quit' to exit\n")
-
-    while True:
-        user_input = input("You: ")
-        if user_input.lower() in ['quit', 'exit', 'q']:
-            print("\nThanks for trying the demo! ")
-            break
-
-        response = order_agent(user_input)
-        print(f"Agent: {response}\n")
-```
-
-For AgentCore production deployment, wrap your agent with BedrockAgentCoreApp:
-
-```python
-"""
-Customer Support Order Status Assistant - Production (AgentCore)
-"""
-
-from strands import Agent, tool
-from bedrock_agentcore.runtime import BedrockAgentCoreApp
-
-@tool
-def get_order_status(order_id: str) -> str:
-    """Look up the current status of a customer order.
-
-    Args:
-        order_id: The order ID to look up (e.g., "12345")
-
-    Returns:
-        Current status information for the order
-    """
-    orders = {
-        "12345": "Your order has shipped! Expected delivery: June 5, 2026. Tracking: 1Z999AA10123456784",
-        "67890": "Your order is being prepared for shipment. Expected to ship by June 3, 2026.",
-        "54321": "Your order was delivered on June 1, 2026.",
-        "11111": "Your order is processing. We'll send an update within 24 hours.",
-    }
-    return orders.get(order_id, f"Order {order_id} not found. Please verify the order ID is correct.")
-
-
-# Create the agent
-agent = Agent(
-    instructions="""You are a helpful customer support assistant.
-    When a customer asks about their order status, use the get_order_status tool.
-    If they don't provide an order ID, politely ask for it.
-    Never make up order information - always use the tool to look it up.
-    Keep your responses friendly and helpful.""",
-    tools=[get_order_status]
-)
-
-# AgentCore application wrapper
-app = BedrockAgentCoreApp()
 
 @app.entrypoint
-def invoke(payload, context):
-    """Entry point for AgentCore invocations."""
-    user_message = payload.get("prompt", "")
+def invoke(payload):
+    """Main entrypoint for AgentCore runtime."""
+    user_message = payload.get("prompt", "Hello")
     result = agent(user_message)
-    return {"response": str(result.message)}
+    return {"result": result.message}
+
 
 if __name__ == "__main__":
     app.run()
 ```
 
-Questions? Feedback? Share your agents with us!
+`BedrockAgentCoreApp` turns your Python function into an HTTP service with the contract AgentCore Runtime expects. The `@app.entrypoint` function receives a JSON payload and returns a JSON response. Your agent code doesn't change.
 
-_This tutorial was presented at Scenic City Summit on June 5, 2026. Follow for more AI agent related content and AWS tutorials._
+`main.py` also turns on telemetry so traces show up in AgentCore observability:
+
+```python
+from strands.telemetry import StrandsTelemetry
+
+if not os.environ.get("AGENT_OBSERVABILITY_ENABLED"):
+    StrandsTelemetry().setup_otlp_exporter()
+```
+
+### Run It Locally First
+
+```bash
+make dev        # agentcore dev, serves on :8080
+```
+
+From another terminal:
+
+```bash
+agentcore invoke '{"prompt": "What'\''s the weather in Seattle?"}'
+```
+
+This runs the same code that will run in AWS, on your machine, with hot reload. Debug here before you deploy.
+
+## Part 3: Deploy to AWS
+
+```bash
+make deploy     # agentcore deploy
+```
+
+The project configuration lives in `agentcore/agentcore.json`. The runtime definition looks like this:
+
+```json
+{
+  "runtimes": [
+    {
+      "name": "weather_agent",
+      "build": "CodeZip",
+      "entrypoint": "main.py",
+      "codeLocation": "./",
+      "runtimeVersion": "PYTHON_3_14",
+      "networkMode": "PUBLIC",
+      "protocol": "HTTP"
+    }
+  ]
+}
+```
+
+- **`build: CodeZip`**: your Python source is zipped and deployed directly, with no Dockerfile. (`Container` is the alternative if you need a custom image.)
+- **`entrypoint`**: the file that defines the `BedrockAgentCoreApp`
+- **`protocol: HTTP`**: a standard HTTP agent endpoint. AgentCore also supports MCP and A2A.
+- **`networkMode: PUBLIC`**: the runtime isn't attached to a VPC
+
+`agentcore deploy` synthesizes a CDK project under `agentcore/cdk/` and deploys it to your account as a CloudFormation stack. That includes the runtime, its IAM role and the supporting resources. The JSON files are the source of truth. Change the config, not the generated CDK code.
+
+Useful commands after deploying:
+
+```bash
+make status     # agentcore status: deployment status
+make invoke     # agentcore invoke: send a message to the deployed agent
+make logs       # agentcore logs
+```
+
+`agentcore traces` shows traces for each invocation, so you can see the model calls and tool calls behind an answer.
+
+## Part 4: Chat With It
+
+The last piece is a Streamlit UI (`chat_app.py`) that calls the deployed runtime:
+
+```bash
+make ui         # uv run --extra ui streamlit run chat_app.py
+```
+
+How it connects:
+
+- It reads the region from `agentcore/aws-targets.json`
+- It reads the runtime ARN from `agentcore/.cli/deployed-state.json`, which the CLI writes on deploy
+- It calls the runtime with boto3:
+
+```python
+client = boto3.client("bedrock-agentcore", region_name=region)
+
+response = client.invoke_agent_runtime(
+    agentRuntimeArn=agent_arn,
+    runtimeSessionId=st.session_state["session_id"],
+    payload=json.dumps({"prompt": message}).encode(),
+)
+```
+
+Two details matter:
+
+- **Session ID.** `runtimeSessionId` must be 33 to 256 characters. The UI generates one per chat, and AgentCore uses it to isolate sessions from each other.
+- **Credentials.** The UI invokes the runtime with your local AWS credentials. Keep it local and don't expose the Streamlit process publicly.
+
+Ask it for the forecast in Seattle, whether it will rain in Denver tomorrow, or what Miami looks like this weekend.
+
+## What the Demo Showed
+
+| Step | What you did                       | What it showed                                       |
+| ---- | ---------------------------------- | ---------------------------------------------------- |
+| 1    | Ran `main-strands.py`              | An agent is a model, a prompt and a tool in a loop   |
+| 2    | Added `BedrockAgentCoreApp`        | Going to production doesn't change the agent code    |
+| 3    | Ran `agentcore deploy`             | One command builds and deploys the runtime           |
+| 4    | Ran the Streamlit UI               | A deployed agent is an endpoint any app can call     |
+
+## Troubleshooting
+
+### Deploy fails with "Cloud assembly schema version mismatch"
+
+If `agentcore deploy` fails at **Synthesize CloudFormation** with `Maximum schema version supported is 53.x.x, but found 54.0.0`:
+
+**Cause:** The generated `agentcore/cdk/` project pulls in `aws-cdk-lib >=2.258.0`, which emits cloud assembly schema 54. The CDK toolkit bundled in the AgentCore CLI reads up to schema 53.
+
+**Fix:** Pin `aws-cdk-lib` to `2.257.0` in `agentcore/cdk/package.json`, then reinstall:
+
+```bash
+cd agentcore/cdk
+rm -rf node_modules package-lock.json
+npm install
+cd ../..
+agentcore deploy
+```
+
+`agentcore/cdk/` is generated, so re-apply the pin if the CLI regenerates it.
+
+### `botocore MissingDependencyException`
+
+```bash
+uv pip install "botocore[crt]"
+```
+
+### Port 8080 already in use
+
+```bash
+lsof -ti:8080 | xargs kill -9
+```
+
+### Agent returns nothing useful
+
+- Check `agentcore logs` and `agentcore traces`
+- Confirm your account has access to the Bedrock model in the configured region
+- Run `main-strands.py` directly to rule out the AgentCore wrapper
+
+## Cleaning Up
+
+```bash
+make delete     # agentcore remove all, then agentcore deploy
+```
+
+This tears down the deployed resources so the demo stops costing anything.
+
+## Where to Go Next
+
+This agent has one tool and no memory. To extend it:
+
+- **Add tools.** Use the `@tool` decorator to turn any Python function into a tool. Keep the docstring clear, because the model reads it to decide when to call the tool.
+- **Add memory.** AgentCore Memory (`agentcore add memory`) keeps context across sessions.
+- **Add authentication.** The default is IAM. Use a JWT authorizer if end users call the endpoint directly.
+- **Add a gateway.** AgentCore Gateway exposes Lambda functions, OpenAPI specs and MCP servers as tools.
+- **Add evaluations.** `agentcore eval` runs evaluators against your agent.
+
+### Picking a First Agent
+
+A good first agent is easy to explain, narrow in scope, connected to one or two tools, and safe to test with limited permissions. "Look up a forecast" fits. "Build me a digital employee" doesn't.
+
+## Key Takeaways
+
+1. An agent is a model, a system prompt and tools, running in a loop
+2. Strands handles that loop in a few lines of Python
+3. The system prompt shapes how the agent uses its tools
+4. Moving to AgentCore means adding an entrypoint. The agent code stays the same.
+5. `agentcore dev` runs locally and `agentcore deploy` ships to AWS
+6. Start with one task and one tool
+
+## Resources
+
+- [Demo repository](https://github.com/chrismgonzalez/zero-to-agent-demo)
+- [Amazon Bedrock AgentCore](https://aws.amazon.com/bedrock/agentcore/)
+- [AgentCore CLI](https://github.com/aws/agentcore-cli)
+- [AgentCore CDK constructs](https://github.com/aws/agentcore-l3-cdk-constructs)
+- [Strands Agents SDK](https://github.com/strands-agents/sdk-python)
+- [Strands documentation](https://strandsagents.com/)
+- [National Weather Service API](https://www.weather.gov/documentation/services-web-api)
+
+_This talk was presented at Scenic City Summit on June 5, 2026._

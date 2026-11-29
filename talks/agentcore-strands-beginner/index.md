@@ -1,6 +1,7 @@
 ---
 title: "From Zero to Deployed AI Agent in Minutes"
 description: "Build your first production AI agent with Amazon Bedrock AgentCore and Strands SDK"
+event: "Scenic City Summit 2026"
 ---
 
 This beginner-friendly session takes you from zero to deployed AI agent in minutes using Amazon Bedrock AgentCore and the Strands SDK.
@@ -8,21 +9,21 @@ This beginner-friendly session takes you from zero to deployed AI agent in minut
 ## Materials
 
 - [Abstract](abstract.html) - Conference session abstract
-- [Full Tutorial](talk.html) - Complete step-by-step guide
+- [Talk Walkthrough](talk.html) - Step-by-step guide to the demo
+- [Demo Code](https://github.com/chrismgonzalez/zero-to-agent-demo) - Weather agent, AgentCore config and Streamlit UI
 
 ## What You'll Learn
 
 - What makes an agent different from a chatbot
-- How to build your first agent with Strands SDK
-- Adding custom tools to your agent
-- Deploying to production with AgentCore
-- Understanding the core concepts of AI agents
+- How a Strands agent works: a model, a system prompt and a tool
+- How to wrap that agent in an AgentCore entrypoint
+- How to run it locally and deploy it to AWS with `agentcore deploy`
+- How to chat with the deployed agent through a Streamlit UI
 
 ## Prerequisites
 
 - Basic Python skills
-- Python 3.9+ installed
-- AWS account
-- 45-60 minutes
+- Python 3.11+ and Node.js 20+ installed
+- AWS account with Amazon Bedrock access
 
-> **Note:** We'll be using [uv](https://docs.astral.sh/uv/) as our Python package manager with `uv run` commands throughout this tutorial.
+> **Note:** The demo uses [uv](https://docs.astral.sh/uv/) as the Python package manager and the `agentcore` CLI for running and deploying the agent.

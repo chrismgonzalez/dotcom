@@ -165,7 +165,6 @@ def render_post(meta: dict, html_body: str, slug: str) -> str:
 def render_about(html_body: str) -> str:
     body = f"""
     <p class="page-eyebrow">About</p>
-    <h1 class="page-title">Hey, I'm Chris.</h1>
     <div class="prose">
       {html_body}
     </div>"""
@@ -184,9 +183,11 @@ def render_talks_index(talks: list[dict]) -> str:
     items = ""
     for t in talks:
         desc = t.get("description", "")
+        event = t.get("event", "")
         items += f"""
     <li class="post-list-item">
       <h2 class="post-list-title"><a href="{BASE_URL}/talks/{t["slug"]}/index.html">{t["title"]}</a></h2>
+      {"<p class='talk-event'>" + event + "</p>" if event else ""}
       {"<p class='post-excerpt'>" + desc + "</p>" if desc else ""}
     </li>"""
 
@@ -341,6 +342,7 @@ def build():
                 "slug": talk_slug,
                 "title": talk_meta.get("title", talk_slug.replace("-", " ").title()),
                 "description": talk_meta.get("description", ""),
+                "event": talk_meta.get("event", ""),
             })
 
         # Build talks index

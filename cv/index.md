@@ -66,6 +66,12 @@ _Scenic City Summit, 2026_
 
 A discussion about AI agents using Strands SDK and AWS AgentCore, custom tools, and deploying it to production. Attendees saw how AgentCore handles scaling, sessions, auth, and monitoring.
 
+### "AgentCore Execution: Deep Dive"
+
+_AWS Community Day Midwest 2026 · AWS Summit New York 2026_
+
+How Amazon Bedrock AgentCore runs agents securely in production. Covers AgentCore Runtime's Firecracker microVM execution, the sandboxed Code Interpreter, and governing agent-to-tool access with AgentCore Gateway and Cedar policies.
+
 ### "What the Spec!" — Spec-Driven Development with Kiro
 
 _Codestock 2026_

@@ -202,6 +202,13 @@ footer a:hover { color: var(--mauve); }
 
 .post-list-title a:hover { color: var(--mauve); }
 
+.talk-event {
+  font-size: 0.72rem;
+  color: var(--mauve);
+  letter-spacing: 0.04em;
+  margin: -0.25rem 0 0.5rem;
+}
+
 .post-excerpt {
   font-size: 0.82rem;
   color: var(--subtext0);
