@@ -6,6 +6,7 @@ About:  about/index.md -> dist/about/index.html
 Index:  auto-generated  -> dist/index.html
 """
 
+import argparse
 import html
 import re
 import shutil
@@ -418,5 +419,40 @@ def build():
     print(f"\nBuild complete -> {DIST_DIR}/")
 
 
+# ── Scaffold ──────────────────────────────────────────────────────────────────
+
+def slugify(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def new_post(title: str, slug: str | None = None) -> Path:
+    """Create posts/<slug>.md as a draft and return its path."""
+    title = title.strip()
+    if not title:
+        raise SystemExit("error: a title is required, e.g. build.py new \"My Post\"")
+    slug = slugify(slug or title)
+    if not slug:
+        raise SystemExit("error: could not derive a slug from the title; pass --slug")
+    path = POSTS_DIR / f"{slug}.md"
+    if path.exists():
+        raise SystemExit(f"error: {path} already exists")
+    today = datetime.now().strftime("%Y-%m-%d")
+    POSTS_DIR.mkdir(exist_ok=True)
+    path.write_text(
+        f'---\ntitle: "{title}"\ndate: {today}\ndescription:\ndraft: true\n---\n\nWrite your post here.\n',
+        encoding="utf-8",
+    )
+    return path
+
+
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description="Build the site, or scaffold a post.")
+    sub = parser.add_subparsers(dest="cmd")
+    new = sub.add_parser("new", help="create a draft post in posts/")
+    new.add_argument("title", nargs="?", default="")
+    new.add_argument("--slug", help="filename slug (default: derived from the title)")
+    args = parser.parse_args()
+    if args.cmd == "new":
+        print(new_post(args.title, args.slug))
+    else:
+        build()

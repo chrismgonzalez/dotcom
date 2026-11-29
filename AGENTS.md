@@ -23,7 +23,20 @@ make deploy     # sam build + sam deploy
 
 ## Adding a post
 
-Create `posts/<slug>.md` with frontmatter:
+Scaffold a draft with the `new` command (non-interactive, prints the created path,
+exits non-zero if the title is missing or the file already exists):
+
+```bash
+make new title="My Post"                    # creates posts/my-post.md
+make new title="My Post" slug=custom-slug   # override the slug
+.venv/bin/python build.py new "My Post"     # same thing without uv
+```
+
+The slug is the title lowercased with non-alphanumerics turned into hyphens. The
+scaffold has today's date and `draft: true`, so it is skipped by the build until you
+set `draft: false`. An empty `description:` falls back to the auto excerpt.
+
+Or create `posts/<slug>.md` by hand with frontmatter:
 
 ```markdown
 ---
