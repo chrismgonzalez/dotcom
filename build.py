@@ -104,7 +104,7 @@ def _shell(title: str, canonical: str, body: str, active_nav: str = "") -> str:
       <a class="site-title" href="{BASE_URL}/">{SITE_TITLE}</a>
       <nav>
         {nav_link("/", "Writing", "index")}
-        {nav_link("/talks/", "Talks", "talks")}
+        {nav_link("/talks/index.html", "Talks", "talks")}
         {nav_link("/about.html", "About", "about")}
         {nav_link("/cv.html", "CV", "cv") if CV_PUBLISHED else ""}
       </nav>
@@ -195,13 +195,13 @@ def render_talks_index(talks: list[dict]) -> str:
     <h1 class="page-title">Talks</h1>
     <ul class="post-list">{items}
     </ul>"""
-    return _shell("Talks", "/talks/", body, active_nav="talks")
+    return _shell("Talks", "/talks/index.html", body, active_nav="talks")
 
 
 def render_talk(meta: dict, html_body: str, slug: str, talk_slug: str) -> str:
     title = meta.get("title", slug)
     body = f"""
-    <a class="back-link" href="{BASE_URL}/talks/">← All talks</a>
+    <a class="back-link" href="{BASE_URL}/talks/index.html">← All talks</a>
     <article>
       <header class="post-header">
         <h1>{title}</h1>
