@@ -22,7 +22,7 @@ I have strong opinions about keeping things simple.
 - <a href="/talks/agentcore-execution-deep-dive/index.html">AgentCore Execution: Deep Dive</a>, AWS Community Day Midwest 2026 and AWS Summit New York 2026
 - <a href="/talks/agentcore-strands-beginner/index.html">Zero to Agent</a>, Scenic City Summit 2026
 
-More on the <a href="/talks/">talks page</a>.
+More on the <a href="/talks/index.html">talks page</a>.
 
 ## Elsewhere
 
