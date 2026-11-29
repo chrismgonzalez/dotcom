@@ -3,60 +3,82 @@ title: CV
 draft: true
 ---
 
-## Chris Gonzalez
+# Chris Gonzalez
 
-Cloud Architect · AWS · Infrastructure · AI Tooling
+**Platform Architect · Anthropic SME · Consulting Technologist**
 
----
+I build production patterns for agentic SDLC tooling, AWS AgentCore runtime primitives, and Rust-based control planes for AI agent infrastructure.
+
+## Summary
+
+I architect cloud-native infrastructure and AI-enabled development workflows. At Caylent, I build platform engineering systems, enable AI adoption, and advise clients on cloud infrastructure and AI tooling. I write the code, design the agents, and spec the behavior before I recommend it.
+
+I focus on Agentic SDLC, AWS AgentCore, agent driven development, and platform architectures and applications.
 
 ## Experience
 
-### Senior Cloud Architect — Caylent
-*2022 – Present*
+### Caylent — Platform Architect
 
-Leading cloud infrastructure design and delivery for enterprise clients across AWS. Focused on platform engineering, IaC automation, and integrating AI-assisted development workflows into delivery teams.
+_Remote · 2022 – Present_
 
-- Designed and delivered multi-account AWS landing zones using Control Tower and Terraform
-- Built internal developer platforms reducing onboarding time from weeks to days
-- Introduced spec-driven development practices across multiple client engagements
-- Advised on AI tooling adoption including Claude Code, Kiro, and Cursor
+I lead platform engineering and AI enablement engagements. I work across delivery, internal tooling, client strategy, and practice building.
 
-### Cloud Engineer — Previous Role
-*2019 – 2022*
+### Earlier Career
 
-Hands-on infrastructure engineering across AWS services. Responsible for CI/CD pipelines, container orchestration, and cloud cost optimization.
+_Details available on request. Backend engineering, API architecture, and cloud infrastructure._
 
-- Migrated legacy monoliths to containerized microservices on ECS and EKS
-- Reduced cloud spend by 35% through rightsizing and reserved instance planning
-- Built GitOps workflows with ArgoCD and GitHub Actions
+## Technical Skills
 
----
+### Platform & Infrastructure
 
-## Skills
+`Kubernetes` `Talos Linux` `Proxmox` `Terraform` `AWS` `EKS` `EC2` `DynamoDB` `EventBridge` `SQS` `CloudWatch` `Longhorn` `Tailscale` `authentik`
 
-### Cloud & Infrastructure
-AWS (ECS, EKS, Lambda, RDS, CloudFront, S3, IAM, Control Tower), Terraform, CDK, SAM, Pulumi
+### Languages & Frameworks
 
-### Developer Tooling
-GitHub Actions, ArgoCD, Docker, Kubernetes, Datadog, OpenTelemetry
+`Python` `Rust` `TypeScript` `FastAPI` `Node.js` `Bash`
 
-### Languages
-Python, Bash, TypeScript, HCL
+### AI & Agentic Systems
 
-### AI & Tooling
-Claude Code, Kiro, Cursor, prompt engineering, spec-driven development
+`AWS AgentCore` `Strands Agents SDK` `Claude API` `Anthropic Claude` `Kiro` `MCP (Model Context Protocol)` `Spec-driven development` `EARS notation` `Gherkin / BDD`
 
----
+### Architecture Patterns
 
-## Education
+`CQRS` `DDD` `Clean Architecture` `Single-table DynamoDB design` `Anti-Corruption Layer` `Event-driven architecture` `Agentic SDLC`
 
-### B.S. Computer Science
-*University Name · Year*
+### Tooling & DevOps
 
----
+`Forgejo Actions` `GitHub Actions` `1Password CLI` `Vitest` `Pytest` `crawl4ai`
 
 ## Certifications
 
-- AWS Certified Solutions Architect – Professional
-- AWS Certified DevOps Engineer – Professional
-- AWS Certified Security – Specialty
+- **AWS Certified Solutions Architect**
+- **AWS Certified SysOps Administrator**
+- **AWS Certified Security Specialty**
+- **AWS Certified Cloud Practitioner**
+- **CNCF CKA**
+- **CNCF CKAD**
+
+## Conference Talks
+
+### "Zero to Agent: A Beginner's Guide to Strands SDK and AWS Agentcore
+
+_Scenic City Summit, 2026_
+
+A discussion about AI agents using Strands SDK and AWS AgentCore, custom tools, and deploying it to production. Attendees saw how AgentCore handles scaling, sessions, auth, and monitoring.
+
+### "AgentCore Execution: Deep Dive"
+
+_AWS Community Day Midwest 2026 · AWS Summit New York 2026_
+
+How Amazon Bedrock AgentCore runs agents securely in production. Covers AgentCore Runtime's Firecracker microVM execution, the sandboxed Code Interpreter, and governing agent-to-tool access with AgentCore Gateway and Cedar policies.
+
+### "What the Spec!" — Spec-Driven Development with Kiro
+
+_Codestock 2026_
+
+AI coding tools need a four-phase loop: Behavior Discovery → Define Acceptance Tests → Implement → Iterate. I enforce this through EARS notation, Gherkin, and Kiro's spec files.
+
+## Education
+
+_Bachelor's of Computer Science_, Western Governor's University
+_Bachelor's of Music Education_, Oklahoma State University
