@@ -6,9 +6,12 @@ About:  about/index.md -> dist/about/index.html
 Index:  auto-generated  -> dist/index.html
 """
 
+import argparse
+import html
 import re
 import shutil
-from datetime import datetime
+from datetime import datetime, timezone
+from email.utils import format_datetime
 from pathlib import Path
 
 import markdown as md_lib
@@ -27,19 +30,31 @@ SITE_TITLE = "ChrisDoesCloud"
 CV_PUBLISHED = False  # set in build() based on draft flag
 SITE_DESC = "Ramblines of a Cloud Minimalist"
 BASE_URL = ""  # empty = relative paths; set to https://chrisdoescloud.com for prod
+SITE_URL = "https://chrisdoescloud.com"  # absolute URL, used in the RSS feed
+FEED_LIMIT = 20
 
 
 # ── Frontmatter ──────────────────────────────────────────────────────────────
 
-def parse_frontmatter(text: str) -> tuple[dict, str]:
-    """Split YAML-ish frontmatter from body. Returns (meta, body)."""
+FM_RE = re.compile(r"\A---[ \t]*\n(?:(.*?)\n)?---[ \t]*(?:\n|\Z)", re.S)
+
+
+def parse_frontmatter(text: str, path: Path, required: bool = False) -> tuple[dict, str]:
+    """Split YAML-ish frontmatter from body. Returns (meta, body).
+
+    Missing frontmatter is an error only when `required`; unclosed frontmatter
+    is always an error.
+    """
     meta = {}
     if not text.startswith("---"):
+        if required:
+            raise SystemExit(f"{path}: missing or unclosed frontmatter")
         return meta, text
-    end = text.index("---", 3)
-    fm_block = text[3:end].strip()
-    body = text[end + 3:].lstrip("\n")
-    for line in fm_block.splitlines():
+    m = FM_RE.match(text)
+    if not m:
+        raise SystemExit(f"{path}: missing or unclosed frontmatter")
+    body = text[m.end():].lstrip("\n")
+    for line in (m.group(1) or "").splitlines():
         if ":" in line:
             key, _, val = line.partition(":")
             meta[key.strip()] = val.strip().strip('"').strip("'")
@@ -81,19 +96,21 @@ def fmt_date(dt: datetime) -> str:
 
 # ── Templates ─────────────────────────────────────────────────────────────────
 
-def _shell(title: str, canonical: str, body: str, active_nav: str = "") -> str:
+def _shell(title: str, canonical: str, body: str, active_nav: str = "", description: str = SITE_DESC) -> str:
     def nav_link(href: str, label: str, key: str) -> str:
         cls = ' class="active"' if key == active_nav else ""
         return f'<a href="{BASE_URL}{href}"{cls}>{label}</a>'
 
+    title = html.escape(title)
     return f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{title + " — " + SITE_TITLE if title != SITE_TITLE else SITE_TITLE}</title>
-  <meta name="description" content="{SITE_DESC}">
+  <meta name="description" content="{html.escape(description)}">
   <link rel="canonical" href="{BASE_URL}{canonical}">
+  <link rel="alternate" type="application/rss+xml" title="{SITE_TITLE}" href="{BASE_URL}/feed.xml">
   <link rel="stylesheet" href="{BASE_URL}/styles/main.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -128,23 +145,28 @@ def _shell(title: str, canonical: str, body: str, active_nav: str = "") -> str:
 
 
 def render_index(posts: list[dict]) -> str:
-    items = ""
+    groups = ""
+    year = None
     for p in posts:
-        excerpt = p.get("excerpt", "")
-        items += f"""
+        if p["date"].year != year:
+            if year is not None:
+                groups += "\n    </ul>"
+            year = p["date"].year
+            groups += f'\n    <h2 class="year-heading">{year}</h2>\n    <ul class="post-list">'
+        excerpt = html.escape(p["excerpt"])
+        groups += f"""
     <li class="post-list-item">
       <p class="post-meta">{p["date_fmt"]}</p>
-      <h2 class="post-list-title"><a href="{BASE_URL}/posts/{p["slug"]}.html">{p["title"]}</a></h2>
+      <h2 class="post-list-title"><a href="{BASE_URL}/posts/{p["slug"]}.html">{html.escape(p["title"])}</a></h2>
       {"<p class='post-excerpt'>" + excerpt + "</p>" if excerpt else ""}
     </li>"""
+    if year is not None:
+        groups += "\n    </ul>"
 
-    body = f"""
-    <ul class="post-list">{items}
-    </ul>"""
-    return _shell(SITE_TITLE, "/", body, active_nav="index")
+    return _shell(SITE_TITLE, "/", groups, active_nav="index")
 
 
-def render_post(meta: dict, html_body: str, slug: str) -> str:
+def render_post(meta: dict, html_body: str, slug: str, description: str = SITE_DESC) -> str:
     title = meta.get("title", slug)
     date_fmt = fmt_date(parse_date(meta.get("date", ""))) if meta.get("date") else ""
     date_line = f'<p class="post-meta">{date_fmt}</p>' if date_fmt else ""
@@ -153,13 +175,13 @@ def render_post(meta: dict, html_body: str, slug: str) -> str:
     <article>
       <header class="post-header">
         {date_line}
-        <h1>{title}</h1>
+        <h1>{html.escape(title)}</h1>
       </header>
       <div class="prose">
         {html_body}
       </div>
     </article>"""
-    return _shell(title, f"/posts/{slug}.html", body)
+    return _shell(title, f"/posts/{slug}.html", body, description=description)
 
 
 def render_about(html_body: str) -> str:
@@ -182,11 +204,11 @@ def render_cv(html_body: str) -> str:
 def render_talks_index(talks: list[dict]) -> str:
     items = ""
     for t in talks:
-        desc = t.get("description", "")
-        event = t.get("event", "")
+        desc = html.escape(t.get("description", ""))
+        event = html.escape(t.get("event", ""))
         items += f"""
     <li class="post-list-item">
-      <h2 class="post-list-title"><a href="{BASE_URL}/talks/{t["slug"]}/index.html">{t["title"]}</a></h2>
+      <h2 class="post-list-title"><a href="{BASE_URL}/talks/{t["slug"]}/index.html">{html.escape(t["title"])}</a></h2>
       {"<p class='talk-event'>" + event + "</p>" if event else ""}
       {"<p class='post-excerpt'>" + desc + "</p>" if desc else ""}
     </li>"""
@@ -204,7 +226,7 @@ def render_talk(meta: dict, html_body: str, slug: str, talk_slug: str) -> str:
     <a class="back-link" href="{BASE_URL}/talks/index.html">← All talks</a>
     <article>
       <header class="post-header">
-        <h1>{title}</h1>
+        <h1>{html.escape(title)}</h1>
       </header>
       <div class="prose">
         {html_body}
@@ -215,13 +237,43 @@ def render_talk(meta: dict, html_body: str, slug: str, talk_slug: str) -> str:
 
 # ── Excerpt extraction ────────────────────────────────────────────────────────
 
-def make_excerpt(body: str, words: int = 30) -> str:
-    text = re.sub(r"#+\s.*", "", body)
-    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    text = re.sub(r"`[^`]+`", "", text)
-    text = re.sub(r"\*+", "", text)
-    tokens = text.split()[:words]
-    return " ".join(tokens).rstrip(".,;:") + "…" if tokens else ""
+def make_excerpt(html_body: str, words: int = 30) -> str:
+    """Plain-text excerpt from the first paragraph of rendered HTML."""
+    m = re.search(r"<p>(.*?)</p>", html_body, re.S)
+    if not m:
+        return ""
+    text = html.unescape(re.sub(r"<[^>]+>", "", m.group(1)))
+    tokens = text.split()
+    excerpt = " ".join(tokens[:words]).rstrip(".,;:")
+    return excerpt + "…" if len(tokens) > words else excerpt
+
+
+# ── RSS feed ──────────────────────────────────────────────────────────────────
+
+def render_feed(posts: list[dict]) -> str:
+    esc = html.escape
+    items = ""
+    for p in posts[:FEED_LIMIT]:
+        dt = p["date"] if p["date"].tzinfo else p["date"].replace(tzinfo=timezone.utc)
+        link = f"{SITE_URL}/posts/{p['slug']}.html"
+        items += f"""
+    <item>
+      <title>{esc(p["title"])}</title>
+      <link>{link}</link>
+      <guid>{link}</guid>
+      <pubDate>{format_datetime(dt)}</pubDate>
+      <description>{esc(p["excerpt"])}</description>
+    </item>"""
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>{esc(SITE_TITLE)}</title>
+    <link>{SITE_URL}/</link>
+    <description>{esc(SITE_DESC)}</description>
+    <atom:link href="{SITE_URL}/feed.xml" rel="self" type="application/rss+xml"/>{items}
+  </channel>
+</rss>
+"""
 
 
 # ── Build ─────────────────────────────────────────────────────────────────────
@@ -254,25 +306,32 @@ def build():
 
     for md_file in sorted(POSTS_DIR.glob("*.md"), reverse=True):
         text = md_file.read_text(encoding="utf-8")
-        meta, body = parse_frontmatter(text)
+        meta, body = parse_frontmatter(text, md_file, required=True)
 
         if meta.get("draft", "false").lower() == "true":
             continue
 
+        for field in ("title", "date"):
+            if not meta.get(field):
+                raise SystemExit(f"{md_file}: missing required frontmatter field '{field}'")
+        dt = parse_date(meta["date"])
+        if dt == datetime.min:
+            raise SystemExit(f"{md_file}: unparseable date '{meta['date']}'")
+
         slug = md_file.stem
         html_body = to_html(body)
-        dt = parse_date(meta.get("date", ""))
+        excerpt = meta.get("description") or make_excerpt(html_body)
 
         (posts_out / f"{slug}.html").write_text(
-            render_post(meta, html_body, slug), encoding="utf-8"
+            render_post(meta, html_body, slug, excerpt or SITE_DESC), encoding="utf-8"
         )
 
         posts.append({
             "slug": slug,
             "title": meta.get("title", slug),
             "date": dt,
-            "date_fmt": fmt_date(dt) if meta.get("date") else "",
-            "excerpt": make_excerpt(body),
+            "date_fmt": fmt_date(dt),
+            "excerpt": excerpt,
         })
         print(f"  post: /posts/{slug}.html")
 
@@ -283,7 +342,7 @@ def build():
     about_md = ABOUT_DIR / "index.md"
     if about_md.exists():
         text = about_md.read_text(encoding="utf-8")
-        _, body = parse_frontmatter(text)
+        _, body = parse_frontmatter(text, about_md)
         (DIST_DIR / "about.html").write_text(render_about(to_html(body)), encoding="utf-8")
         print("  page: /about.html")
 
@@ -292,7 +351,7 @@ def build():
     cv_md = CV_DIR / "index.md"
     if cv_md.exists():
         text = cv_md.read_text(encoding="utf-8")
-        meta, body = parse_frontmatter(text)
+        meta, body = parse_frontmatter(text, cv_md)
         if meta.get("draft", "false").lower() != "true":
             CV_PUBLISHED = True
             (DIST_DIR / "cv.html").write_text(render_cv(to_html(body)), encoding="utf-8")
@@ -319,12 +378,12 @@ def build():
             talk_meta = {}
             if index_md.exists():
                 text = index_md.read_text(encoding="utf-8")
-                talk_meta, _ = parse_frontmatter(text)
+                talk_meta, _ = parse_frontmatter(text, index_md)
 
             # Process all markdown files in the talk directory
             for md_file in sorted(talk_dir.glob("*.md")):
                 text = md_file.read_text(encoding="utf-8")
-                meta, body = parse_frontmatter(text)
+                meta, body = parse_frontmatter(text, md_file)
 
                 if meta.get("draft", "false").lower() == "true":
                     continue
@@ -349,6 +408,10 @@ def build():
         (talks_out / "index.html").write_text(render_talks_index(talks), encoding="utf-8")
         print("  page: /talks/")
 
+    # Build feed
+    (DIST_DIR / "feed.xml").write_text(render_feed(posts), encoding="utf-8")
+    print("  page: /feed.xml")
+
     # Build index
     (DIST_DIR / "index.html").write_text(render_index(posts), encoding="utf-8")
     print("  page: /")
@@ -356,5 +419,40 @@ def build():
     print(f"\nBuild complete -> {DIST_DIR}/")
 
 
+# ── Scaffold ──────────────────────────────────────────────────────────────────
+
+def slugify(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def new_post(title: str, slug: str | None = None) -> Path:
+    """Create posts/<slug>.md as a draft and return its path."""
+    title = title.strip()
+    if not title:
+        raise SystemExit("error: a title is required, e.g. build.py new \"My Post\"")
+    slug = slugify(slug or title)
+    if not slug:
+        raise SystemExit("error: could not derive a slug from the title; pass --slug")
+    path = POSTS_DIR / f"{slug}.md"
+    if path.exists():
+        raise SystemExit(f"error: {path} already exists")
+    today = datetime.now().strftime("%Y-%m-%d")
+    POSTS_DIR.mkdir(exist_ok=True)
+    path.write_text(
+        f'---\ntitle: "{title}"\ndate: {today}\ndescription:\ndraft: true\n---\n\nWrite your post here.\n',
+        encoding="utf-8",
+    )
+    return path
+
+
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description="Build the site, or scaffold a post.")
+    sub = parser.add_subparsers(dest="cmd")
+    new = sub.add_parser("new", help="create a draft post in posts/")
+    new.add_argument("title", nargs="?", default="")
+    new.add_argument("--slug", help="filename slug (default: derived from the title)")
+    args = parser.parse_args()
+    if args.cmd == "new":
+        print(new_post(args.title, args.slug))
+    else:
+        build()

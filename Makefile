@@ -2,10 +2,14 @@ BUCKET  := chrisdoescloud.com
 STACK   := chrisdoescloud-site
 REGION  := us-east-1
 
-.PHONY: build deploy infra invalidate serve
+.PHONY: build new deploy infra invalidate serve
 
 build:
 	uv run python build.py
+
+# Scaffold a draft post: make new title="My Post" [slug=my-post]
+new:
+	uv run python build.py new "$(title)" $(if $(slug),--slug "$(slug)")
 
 serve: build
 	uv run python -m http.server 8080 --directory dist
